@@ -1,0 +1,43 @@
+1. Čemu služi do { ... } while(0); u definiciji makroa?
+Makro se praktički samo ubacuje direktno u kod pa ako imamo više naredbi onda možemo dobiti neočekivane rezultate kad npr napravimo
+if (condition) MAKRO;
+Zato s tim patternom stvaramo blok naredbi.
+Razlog zašto ne koristimo samo običan blok { ... } je zato što ako nakon njega stavimo ; onda zatvaramo taj if (condition),
+a kod while patterna zatvaramo while block što je u redu.
+
+2. Čemu služi makro CL_CHECK?
+Provjerava jel se _expr funkcija uspješno pozvala. Ako nije, ispisuje grešku i prekida program.
+Razlog zašto koristimo makro, a ne funkciju je zbog obuhvaćanja izraza kao stringa i zbog mogućnosti pristupa lokalnom opsegu.
+
+3. U kojem trenutku se pokreće prevođenje jezgrene procedure u OpenCL-u?
+U runtimeu kada se pozove clBuildProgram.
+
+4. U kojem trenutku se pokreće izvođenje jezgrene procedure u OpenCL-u?
+Kada se pozove clEnqueueNDRangeKernel.
+
+5. Kako OpenCL prevoditelj "zna" treba li jezgru (jezgrenu proceduru, engl. kernel function) prevesti za Intelov ili AMD-ov GPU?
+clGetPlatformIDs - saznaje platformu (proizvođača)
+clGetDeviceIDs - saznaje točan hardver unutar te platforme
+clGetPlatformInfo - daje nam neke od tih informacija
+
+6. Čemu služi poziv funkcije get_global_id? Izvodi li se ta funkcija na CPU-u ili na GPU-u? O čemu ovisi maksimalna povratna vrijednost?
+Vraća globalni jedinstveni identifikator work-itema.
+Izvodi se na uređaju unutar kernela.
+Maksimalna vrijednost ovisi o broju work-itema u toj dimenziji definiranom s global_work_size.
+
+7. Kojim funkcijama ostvarujemo prijenos podataka iz radne memorije u memoriju GPU-a i obratno?
+clEnqueueWriteBuffer : host -> device
+clEnqueueReadBuffer : device -> host
+
+8. Koje funkcije zauzimaju i otpuštaju memoriju GPU-a?
+clCreateBuffer
+clReleaseMemObject
+
+9. Koji parametar određuje koliko puta će se izvršiti jezgrena procedura?
+global_work_size
+
+10. Kako se provodi prebacivanje parametara iz programa u C-u u jezgrenu proceduru?
+clSetKernelArg
+
+11. Na koji način zadajemo pokretanje jezgrene procedure?
+clEnqueueNDRangeKernel

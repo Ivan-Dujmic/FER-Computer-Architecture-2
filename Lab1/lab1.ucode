@@ -1,0 +1,100 @@
+// ====================== PRIBAVI =======================
+
+fetch0: a_sel=7, b_sel=7, alu_sel=OR, mar_sel=LOAD; // MAR <- PC
+fetch1: ir1_sel=LOAD, read, if wait then goto fetch1 endif; // IR_high <- MEM(MAR)
+fetch2: a_sel=7, c_in, alu_sel=ADDA, r7_write; // PC <- PC+1
+fetch3: a_sel=7, b_sel=7, alu_sel=OR, mar_sel=LOAD; // MAR <- PC
+fetch4: ir0_sel=LOAD, read, if wait then goto fetch4 endif; // IR_low <- MEM(MAR)
+fetch5: a_sel=7, c_in, alu_sel=ADDA, r7_write, goto opcode[IR_OPCODE]; // PC <- PC+1
+
+// ============= DIO OPERACIJSKIH KODOVA =============
+
+// 0) NOP
+opcode[0]: goto fetch0;
+
+// 1) LOAD_IMMEDIATE (ri <- ir_const8)
+opcode[1]: result_sel=IR_CONST8, ri_sel, goto fetch0;
+
+// 2) ADD (ri <- rj + rk)
+opcode[2]: ri_sel, rj_sel, rk_sel, alu_sel=ADD,
+if m_7 then goto opcode2.1 else goto opcode2.2 endif;
+
+// 3) HALT
+opcode[3]: goto opcode[3];
+
+// 4) MOVE ri, rj (ri <- rj)
+opcode[4]: ri_sel, rj_sel, alu_sel=ADDA, goto fetch0;
+
+// 5) LOAD ri, addr (ri <- MEM(addr))
+opcode[5]: result_sel=IR_CONST8, r4_write, goto opcode5; // r4 <- addr
+
+// 6) STORE rj, (rk) (MEM(rk) <- rj)
+opcode[6]: rj_sel, alu_sel=ADDA, mdr_sel=LOAD_ALU, goto opcode6; // mdr <- rj
+
+// 7) JMP addr
+opcode[7]: result_sel=IR_CONST8, r7_write, goto fetch0; // PC <- addr
+
+// 8) JZ rj, rk (if rj=0 then PC <- rk)
+opcode[8]: rj_sel, alu_sel=NOT, r4_write, goto opcode8; // r4 <- not(rj)
+
+// 9) SUB ri, rj, rk (ri <- rj - rk)
+opcode[9]: ri_sel, rj_sel, rk_sel, c_in, alu_sel=SUB, goto fetch0; // ri <- rj - rk
+
+// 10) SHL ri, rj (ri <- left shift rj by 1)
+opcode[10]: rj_sel, alu_sel=ADDA, r4_write, goto opcode10; // r4 <- rj
+
+// 11) LDSP konst (SP <- konst)
+opcode[11]: result_sel=IR_CONST8, r5_write, goto fetch0; // SP <- konst
+
+// 12) PUSH rj (stack <- rj)
+opcode[12]: rj_sel, alu_sel=ADDA, mdr_sel=LOAD_ALU, goto opcode12; // mdr <- rj
+
+// 13) POP ri (ri <- stack)
+opcode[13]: a_sel=5, c_in, alu_sel=ADDA, r5_write, mar_sel=LOAD, goto opcode13; // SP <- SP + 1 ; mar <- SP
+
+// arguments can be sent over registers or stack, but the return value can't be sent over stack (unless the assembly programmer tracks the SP manually and then loads an appropriate immediate value into SP or if we add extra macroinstructions to allow accessing relative to SP or if we add an additional stack for storing PC returns)
+// 14) CALL addr (call sub)
+opcode[14]: a_sel=7, alu_sel=ADDA, mdr_sel=LOAD_ALU, goto opcode14; // mdr <- PC
+
+// 15) RET (ret from sub)
+opcode[15]: a_sel=5, alu_sel=SUBA, r5_write, mar_sel=LOAD, goto opcode15; // SP <- SP - 1 ; mar <- SP
+
+// ================= DIO EKSTENZIJE ================
+
+// postavi zastavicu N
+opcode2.1: a_sel=4, b_sel=4, alu_sel=XOR, r4_write; // pomocni registar r4 <- 0
+a_sel=4, c_in, alu_sel=ADDA, r6_write, goto fetch0; // r4=0 + c_in=1 -> r6 (SR)
+
+// obrisi zastavicu N
+opcode2.2: a_sel=4, b_sel=4; alu_sel=XOR, r4_write; // pomocni registar r4 <- 0
+a_sel=4, alu_sel=ADDA, r6_write, goto fetch0; // r4=0 -> r6 (SR)
+
+opcode5: a_sel=4, alu_sel=ADDA, mar_sel=LOAD; // mar <- addr
+opcode5_wait: mdr_sel=LOAD_MEM, read, result_sel=mdr, ri_sel, if wait then goto opcode5_wait else goto fetch0 endif; // ri <- MEM(addr)
+
+opcode6: rk_sel, rj_sel, alu_sel=XOR, r4_write; // mar <- rk (step 1)
+b_sel=4, rj_sel, alu_sel=XOR, r4_write, mar_sel=LOAD; // mar <- rk (step 2)
+opcode6_wait: write, if wait then goto opcode6_wait else goto fetch0 endif; // MEM(mar) <- mdr
+
+// if rj is 0 then it's 1 complement + c_in will flag an overflow
+opcode8: a_sel=4, c_in, alu_sel=ADDA, if c_out then goto opcode8_jump else goto fetch0 endif;
+opcode8_jump: rj_sel, rk_sel, alu_sel=ADD, r7_write, goto fetch0;
+
+// left shift is same as multiplying with 2 which is same as adding with same number
+opcode10: rj_sel, b_sel=4, alu_sel=ADD, ri_sel, goto fetch0;
+
+opcode12: a_sel=5, alu_sel=ADDA, mar_sel=LOAD; // mar <- SP
+opcode12_wait: write, if wait then goto opcode12_wait endif; // MEM(mar) <- mdr
+a_sel=5, alu_sel=SUBA, r5_write, goto fetch0; // SP <= SP - 1
+
+opcode13: mdr_sel=LOAD_MEM, read, if wait then goto opcode13 else goto opcode13_continue endif; // mdr <- MEM(mar)
+opcode13_continue: result_sel=MDR, ri_sel, goto fetch0; // ri <- mdr
+
+opcode14: a_sel=5, alu_sel=ADDA, mar_sel=LOAD; // mar <- SP
+opcode14_wait: write, if wait then goto opcode14_wait endif; // MEM(mar) <- mdr
+result_sel=IR_CONST8, r7_write, goto fetch0; // PC <- addr
+
+opcode15: mdr_sel=LOAD_MEM, read, if wait then goto opcode13 else goto opcode15_continue endif; // mdr <- MEM(mar)
+opcode15_continue: result_sel=MDR, r7_write; // r7 <- mdr
+a_sel=5, c_in, alu_sel=ADDA, r5_write, goto fetch0; // SP <- SP + 1
+
